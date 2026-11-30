@@ -166,6 +166,40 @@ function Member:UpdateTarget()
     self.targeted:SetShown(self.unit ~= nil and Safe(UnitIsUnit(self.unit, "target")) == true)
 end
 
+-- The unlocked preview's members: plain frames drawn as a member is, a box full of them in every group.
+local SAMPLE_NAMES = { "Aldric", "Brynn", "Corvin", "Dalia", "Elowen", "Fenwick", "Garran", "Hesper", "Isolde", "Jorund",
+    "Kestra", "Lucan", "Maelis", "Norrin", "Odessa", "Perrin", "Quenna", "Rowan", "Sabine", "Torvald" }
+local SAMPLE_CLASSES = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "HUNTER", "DRUID", "WARLOCK", "PALADIN", "SHAMAN" }
+
+local function NewSample(box)
+    local frame = CreateFrame("Frame", nil, box)
+    frame:EnableMouse(false)
+    local member = Member.New(frame)
+    members[frame] = nil -- not a raid member: roster changes and targets leave it be
+    member.sample = true
+    frame:Hide()
+    return member
+end
+
+-- Sample `n` (counting across every box): a name in class colour over a gauge part full, the odd one dead.
+function Member:ShowSample(n)
+    self.name:SetText(SAMPLE_NAMES[(n - 1) % #SAMPLE_NAMES + 1])
+    ns.NameColor(self.name, SAMPLE_CLASSES[(n - 1) % #SAMPLE_CLASSES + 1])
+    self.content:SetAlpha(1)
+    self.targeted:Hide()
+    if n % 11 == 0 then
+        self.hp:SetValues(0, 1, true)
+        self.hp:SetColor(GREY[1], GREY[2], GREY[3])
+        self.status:SetText(DEAD or "Dead")
+        self.status:Show()
+        return
+    end
+    self.status:Hide()
+    self.hp:SetValues(40 + (n * 37) % 61, 100, true)
+    local color = ns.db.hpColor
+    self.hp:SetColor(color.r, color.g, color.b)
+end
+
 ------------------------------------------------------------------------------
 -- The boxes
 ------------------------------------------------------------------------------
@@ -207,6 +241,8 @@ function Alliance:Init()
         box.sample:SetPoint("BOTTOMRIGHT")
         box.sample:SetColorTexture(1, 1, 1, 0.08)
         box.sample:Hide()
+        box.samples = {}
+        for i = 1, PER_GROUP do box.samples[i] = NewSample(box) end
         local header = CreateFrame("Frame", "XIVPartyGroup" .. group, box, "SecureGroupHeaderTemplate")
         header:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -LABEL)
         header:SetAttribute("template", "SecureUnitButtonTemplate")
@@ -345,8 +381,18 @@ function Alliance:Apply()
             if member.shown then member:UpdateAll(true) end
         end
     end
-    for _, box in ipairs(self.boxes) do
+    for group, box in ipairs(self.boxes) do
         box.sample:SetShown(not db.locked)
+        -- Unlocked, the box filled with sample members where the header's would be.
+        for i, member in ipairs(box.samples) do
+            local frame = member.button
+            frame:SetSize(cfg.width, cfg.rowHeight)
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -LABEL - (i - 1) * cfg.rowHeight)
+            member:Layout(cfg, db)
+            if not db.locked then member:ShowSample((group - 1) * PER_GROUP + i) end
+            frame:SetShown(not db.locked)
+        end
         ns.Media:SetFont(box.label, db.font, math.max(8, cfg.nameSize - 1), db.outline)
         box.header:SetAttribute("initialConfigFunction", SizeSnippet(cfg))
     end

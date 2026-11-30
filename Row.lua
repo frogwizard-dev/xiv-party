@@ -281,9 +281,12 @@ local function StyleStatus(slot)
     if slot.size ~= cfg.size and pcall(slot.button.SetSize, slot.button, cfg.size, cfg.size) then
         slot.size = cfg.size
     end
-    local size = math.max(8, math.floor(cfg.size * 0.45))
-    ns.Media:SetFont(slot.stack, db.font, size, db.outline)
-    ns.Media:SetFont(slot.duration, db.font, size, db.outline)
+    -- Their own font (narrow to start with, whatever the names are in), so "15m" fits under its icon; fitted, the size
+    -- follows the icon's.
+    local size = (cfg.timerSize or 0) > 0 and cfg.timerSize or math.max(7, math.floor(cfg.size * 0.42))
+    local font = cfg.font or db.font
+    ns.Media:SetFont(slot.stack, font, size, db.outline)
+    ns.Media:SetFont(slot.duration, font, size, db.outline)
     slot.duration:SetShown(cfg.showTimer)
 end
 

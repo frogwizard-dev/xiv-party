@@ -40,6 +40,7 @@ local function BuildLayout(page)
     place(UI.Checkbox(page, "Role badges (tank, healer, damage) on the icons", db, "roleIcon"), 26)
     place(UI.Checkbox(page, "Summon and resurrection icons over the icons", db, "centerIcons"), 26)
     place(UI.Checkbox(page, "Sort by role: you, then tanks, healers, damage", db, "sortRole"), 26)
+    place(UI.Checkbox(page, "Sort me by my role too (not always first)", db, "sortMe"), 26, 20)
     place(UI.Checkbox(page, "Place numbers in a box before the name", db, "number"), 30)
     place(UI.Stepper(page, "Out of range opacity", 0.1, 1, 0.05, db, "rangeAlpha", "%.2f"), 26)
 end
@@ -70,7 +71,9 @@ local function BuildStatuses(page)
     place(UI.Stepper(page, "Icon size", 12, 40, 1, cfg, "size"), 26)
     place(UI.Stepper(page, "Most of each kind", 1, 16, 1, cfg, "max"), 26)
     place(UI.Stepper(page, "Space between icons", 0, 10, 1, cfg, "spacing"), 26)
-    place(UI.Checkbox(page, "Time left under each icon", cfg, "showTimer"), 30)
+    place(UI.Checkbox(page, "Time left under each icon", cfg, "showTimer"), 28)
+    place(UI.Stepper(page, "Timer and stack text size (0 = to fit the icon)", 0, 20, 1, cfg, "timerSize"), 28, 20)
+    place(UI.Dropdown(page, "Timer and stack font", function() return ns.Media:List("font") end, cfg, "font"), 32, 20)
     place(UI.Help(page, "The game picks and draws them, so they keep working in combat and dungeons, where "
         .. "addons can't read auras. Debuffs have their dispel type's colour. Changes made in combat apply once "
         .. "it ends.", 400), 44)

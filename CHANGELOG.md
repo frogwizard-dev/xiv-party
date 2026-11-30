@@ -1,5 +1,11 @@
 # XIVParty
 
+## 0.2.1
+
+- **Sort me by my role too**: under "Sort by role", puts you in your role's place rather than always first (off to start with, as FFXIV keeps you first). While unlocked the list shows you first, so your row stays the one you drag.
+- **Status effect text**: the time left and stack counts under the icons have a font of their own, the narrow Source Sans 3 to start with, so "15m" fits under its icon even with the names in a wide font like Michroma. Their size follows the icon's. "Timer and stack text size" and "Timer and stack font" on the Status effects page set them by hand (size 0 fits it to the icon).
+- **Raid preview**: while unlocked, the alliance boxes fill with sample members, a name over an HP gauge each, so you can see how big a raid's boxes get as you place and size them.
+
 ## 0.2.0
 
 - **Role badges**: a small tank, healer or damage badge on each member's job icon, from the role the group finder or the leader gave them. In a raid, someone marked Main Tank counts as a tank when no role was given. Turn it off with "Role badges" on the Layout page.

@@ -89,7 +89,14 @@ function Party:Init()
     first:SetMovable(true)
     FrogLib.Mover.Make(first, { save = function(point) ns.db.point = point end, tint = 6, secure = true })
 
-    -- The title over the list (a plain frame, only placed by the first row).
+    -- Where the list hangs from: a plain frame the size of a row, where your row sits while unlocked (it's the handle
+    -- then, the rows in their own order). Locked, whichever row sorts to the top hangs here, as do the raid's full
+    -- party and the title, so you can be sorted among the others. Moved out of combat only (secure rows hang from it).
+    local anchor = CreateFrame("Frame", nil, UIParent)
+    anchor:SetSize(1, 1)
+    self.anchor = anchor
+
+    -- The title over the list (a plain frame, placed by the anchor).
     local title = CreateFrame("Frame", nil, UIParent)
     title:SetSize(1, 1)
     title.text = FrogLib.Text.Shadowed(title)
@@ -208,8 +215,9 @@ function Party:SetGroups(header)
     return true
 end
 
--- Outside a raid: you first, then your party (by role with "Sort by role" on; members before empty places, so the game
--- showing a newcomer's button puts them at the end). The roots' indexes, top to bottom.
+-- Outside a raid: you first, then your party (by role with "Sort by role" on, you among them too with "sortMe"; members
+-- before empty places, so the game showing a newcomer's button puts them at the end). The roots' indexes, top to
+-- bottom. Unlocked, the rows' own order: your row is the handle you drag.
 local placed = {}
 local function RoleRank(index)
     local unit = UNITS[index]
@@ -219,7 +227,8 @@ end
 
 function Party:Order()
     wipe(placed)
-    for i = 2, #UNITS do placed[#placed + 1] = i end
+    local me = ns.db.locked and ns.db.sortRole and ns.db.sortMe
+    for i = me and 1 or 2, #UNITS do placed[#placed + 1] = i end
     if ns.db.locked then
         -- By hand, not table.sort: equal ranks keep the party's own order.
         for i = 2, #placed do
@@ -231,7 +240,7 @@ function Party:Order()
             placed[j + 1] = index
         end
     end
-    table.insert(placed, 1, 1)
+    if not me then table.insert(placed, 1, 1) end
     return placed
 end
 
@@ -244,8 +253,16 @@ function Party:Sort()
     local order, spacing = self:Order(), ns.db.spacing
     for place, index in ipairs(order) do
         local root, row = self.roots[index], self.rows[index]
-        if place > 1 then
-            root:ClearAllPoints()
+        root:ClearAllPoints()
+        if place == 1 and not ns.db.locked then
+            -- Unlocked your row is the handle, at the saved place, and the anchor follows it as it's dragged.
+            local point = ns.db.point
+            root:SetPoint(point[1], UIParent, point[3], point[4], point[5])
+            self.anchor:ClearAllPoints()
+            self.anchor:SetPoint("TOPLEFT", root, "TOPLEFT")
+        elseif place == 1 then
+            root:SetPoint("TOPLEFT", self.anchor, "TOPLEFT")
+        else
             root:SetPoint("TOPLEFT", self.roots[order[place - 1]], "BOTTOMLEFT", 0, -spacing)
         end
         if row.index ~= place then
@@ -386,10 +403,6 @@ function Party:Apply()
         local row = self.rows[i]
         root:SetScale(db.scale)
         root:SetSize(width, height)
-        if i == 1 then
-            root:ClearAllPoints()
-            root:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
-        end
         row:Layout(db) -- before the watch below can show it and draw it
         if db.locked then
             row.sample = nil
@@ -401,13 +414,21 @@ function Party:Apply()
         end
         ApplyRow(row, root, db, db.locked or i == 1)
     end
-    self:Sort() -- the other rows placed under the first
+    -- The anchor where the list starts, the rows under it.
+    local anchor = self.anchor
+    anchor:SetScale(db.scale)
+    anchor:SetSize(width, height)
+    if db.locked then
+        anchor:ClearAllPoints()
+        anchor:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
+    end
+    self:Sort()
 
     -- The full party where the first row is; its buttons sized before the header lays them out again from them.
     local header = self.header
     header:SetScale(db.scale)
     header:ClearAllPoints()
-    header:SetPoint("TOPLEFT", first, "TOPLEFT")
+    header:SetPoint("TOPLEFT", anchor, "TOPLEFT")
     for _, row in ipairs(self.raidRows) do
         row.root:SetSize(width, height)
         ApplyRow(row, row.root, db, db.locked)
@@ -427,7 +448,7 @@ function Party:Apply()
     local title = self.title
     title:SetScale(db.scale)
     title:ClearAllPoints()
-    title:SetPoint("BOTTOMLEFT", first, "TOPLEFT", 2, 3)
+    title:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 2, 3)
     ns.Media:SetFont(title.text, db.font, math.max(8, db.nameSize - 1), db.outline)
     self:UpdateTitle()
     self:UpdateEnmity()

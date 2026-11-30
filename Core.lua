@@ -43,6 +43,7 @@ ns.defaults = {
     roleIcon = true,    -- a tank, healer or damage badge on the job icon's corner
     centerIcons = true, -- a summon or resurrection on its way, over the job icon
     sortRole = true,    -- you first, then tanks, healers, damage (FFXIV's order); off: the game's party order
+    sortMe = false,     -- with sortRole: you sorted among them by your role too, not always first
     number = true,      -- their place in the list, in a small box before the name
     enmity = true,      -- the enmity order on your target by the icon: "A" for the one it's attacking, then 1, 2...
     font = FONTS .. "SourceSans3.ttf",
@@ -65,7 +66,9 @@ ns.defaults = {
     hideBlizzard = true, -- Blizzard's party frames
     -- Status effects to the right of each row: "all" (debuffs, then buffs), "mine" (debuffs, then your buffs on
     -- them), or "debuffs".
-    statuses = { enabled = true, mode = "all", size = 22, max = 8, spacing = 2, showTimer = true },
+    -- timerSize: the time left and stack count's text (0: fitted to the icon); font: theirs, narrow so it fits.
+    statuses = { enabled = true, mode = "all", size = 22, max = 8, spacing = 2, showTimer = true, timerSize = 0,
+        font = FONTS .. "SourceSans3.ttf" },
     -- The groups a raid has beyond the full party's two.
     alliance = {
         enabled = true,
