@@ -38,11 +38,29 @@ local HANDLERS = {
     UNIT_POWER_FREQUENT = "UpdatePower", UNIT_MAXPOWER = "UpdatePower", UNIT_DISPLAYPOWER = "UpdatePower",
     UNIT_NAME_UPDATE = "UpdateName", UNIT_LEVEL = "UpdateName", UNIT_IN_RANGE_UPDATE = "UpdateRange",
     UNIT_THREAT_SITUATION_UPDATE = "UpdateAggro",
+    INCOMING_SUMMON_CHANGED = "UpdateCenter", INCOMING_RESURRECT_CHANGED = "UpdateCenter",
 }
 local NEEDS = {
     UNIT_HEAL_PREDICTION = "heals", UNIT_ABSORB_AMOUNT_CHANGED = "absorb", UNIT_POWER_FREQUENT = "showMP",
     UNIT_MAXPOWER = "showMP", UNIT_DISPLAYPOWER = "showMP", UNIT_THREAT_SITUATION_UPDATE = "aggro",
+    INCOMING_SUMMON_CHANGED = "centerIcons", INCOMING_RESURRECT_CHANGED = "centerIcons",
 }
+
+-- The small role badge on the job icon's corner (Blizzard's own art).
+local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
+-- Over the job icon while a summon or a resurrection is coming to them: Blizzard's raid frame icons.
+local SUMMON_ATLAS = { "RaidFrame-Icon-SummonPending", "RaidFrame-Icon-SummonAccepted", "RaidFrame-Icon-SummonDeclined" }
+local REZ_ATLAS = "RaidFrame-Icon-Rez"
+
+-- A member's role: the one the group finder or the leader gave them, or the raid's main tank mark where none was
+-- given (on a Classic server roles are often left unset). nil: none (or the game keeps it secret).
+function Row.Role(unit)
+    if not unit then return nil end
+    local role = Safe(UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit))
+    if ROLE_ATLAS[role] then return role end
+    if IsInRaid() and GetPartyAssignment and Safe(GetPartyAssignment("MAINTANK", unit)) == true then return "TANK" end
+    return nil
+end
 local CAST_EVENT = {}
 for _, event in ipairs(Cast.EVENTS) do CAST_EVENT[event] = true end
 
@@ -84,6 +102,10 @@ function Row.New(root, unit, index)
     row.glow:SetVertexColor(1, 0.15, 0.1, 0.9)
     row.glow:Hide()
     row.icon = content:CreateTexture(nil, "ARTWORK")
+    row.role = content:CreateTexture(nil, "OVERLAY", nil, 1)
+    row.role:Hide()
+    row.center = content:CreateTexture(nil, "OVERLAY", nil, 2)
+    row.center:Hide()
     row.enmity = FrogLib.Text.Shadowed(content)
     row.enmity:SetJustifyH("LEFT")
     Tint(row.enmity)
@@ -185,6 +207,13 @@ function Row:Layout(db)
     self.glow:ClearAllPoints()
     self.glow:SetSize(iconSize * 1.8, iconSize * 1.8)
     self.glow:SetPoint("CENTER", self.icon, "CENTER")
+    local badge = math.max(8, math.floor(iconSize * 0.55 + 0.5))
+    self.role:ClearAllPoints()
+    self.role:SetSize(badge, badge)
+    self.role:SetPoint("CENTER", self.icon, "BOTTOMRIGHT", -1, 2)
+    self.center:ClearAllPoints()
+    self.center:SetSize(iconSize + 4, iconSize + 4)
+    self.center:SetPoint("CENTER", self.icon, "CENTER")
     media:SetFont(self.enmity, db.numberFont, math.max(7, db.mpSize - 2), db.outline)
     self.enmity:ClearAllPoints()
     self.enmity:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 0, math.max(0, top - 2))
@@ -424,6 +453,38 @@ function Row:UpdateIcons()
     self.leader:SetShown(Icons.SHOW.leader(self.leader, unit))
     -- The mark may be secret: written, never tested (nothing shows for "no mark").
     self.mark:SetShown(Icons.SHOW.raid(self.mark, unit, MARK_SIZE))
+    self:ShowRole(Row.Role(unit))
+    self:UpdateCenter()
+end
+
+function Row:ShowRole(role)
+    local atlas = ns.db.roleIcon and ROLE_ATLAS[role]
+    if atlas then self.role:SetAtlas(atlas) end
+    self.role:SetShown(atlas and true or false)
+end
+
+-- A summon on its way (waiting, taken or turned down) or a resurrection being cast on them, over the job icon, which
+-- dims under it. Read plainly or not at all: a secret answer shows nothing.
+local function CenterAtlas(unit)
+    if C_IncomingSummon and Safe(C_IncomingSummon.HasIncomingSummon(unit)) == true then
+        local status = Safe(C_IncomingSummon.IncomingSummonStatus(unit))
+        local summon = Enum.SummonStatus
+        if summon and status == summon.Pending then return SUMMON_ATLAS[1] end
+        if summon and status == summon.Accepted then return SUMMON_ATLAS[2] end
+        if summon and status == summon.Declined then return SUMMON_ATLAS[3] end
+    end
+    if UnitHasIncomingResurrection and Safe(UnitHasIncomingResurrection(unit)) == true then return REZ_ATLAS end
+    return nil
+end
+
+function Row:ShowCenter(atlas)
+    if atlas then self.center:SetAtlas(atlas) end
+    self.center:SetShown(atlas and true or false)
+    self.icon:SetAlpha(atlas and 0.35 or 1)
+end
+
+function Row:UpdateCenter()
+    self:ShowCenter(ns.db.centerIcons and self.unit and CenterAtlas(self.unit) or nil)
 end
 
 local healthValues = {}
@@ -562,6 +623,8 @@ function Row:ShowSample()
     self.icon:SetShown(db.classIcon and Icons.SetClass(self.icon, fake.classFile) or false)
     self.leader:SetShown(self.index == 1 and Icons.PREVIEW.leader(self.leader) or false)
     self.mark:Hide()
+    self:ShowRole(fake.role)
+    self:ShowCenter(ns.db.centerIcons and fake.center or nil)
     self.targeted:SetShown(self.index == 3)
     self.glow:SetShown(db.aggro and self.index == 2)
     self:SetEnmity(fake.enmity, nil, fake.share)

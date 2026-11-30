@@ -1,5 +1,12 @@
 # XIVParty
 
+## 0.2.0
+
+- **Role badges**: a small tank, healer or damage badge on each member's job icon, from the role the group finder or the leader gave them. In a raid, someone marked Main Tank counts as a tank when no role was given. Turn it off with "Role badges" on the Layout page.
+- **Sort by role**: the party list goes in FFXIV's order, you first, then tanks, healers and damage. In a raid the full party is sorted by role across both of its groups. Anyone without a role comes after them. On to start with; turn off "Sort by role" for the game's own party order. Someone joining or changing role mid-fight takes their place once the fight ends (the raid's full party re-sorts at once).
+- **Summons and resurrections**: Blizzard's summon icon (waiting, accepted or declined) or resurrection icon shows over a member's job icon while a warlock's summon or a res is coming to them.
+- In a raid, FFXIV's alliance lists show the groups beyond your full party's two in small boxes (top right to start with). Unlock in `/xivparty` to move them, or turn them off on the Alliance lists page.
+
 ## 0.1.0
 
 First release: FFXIV's party list.

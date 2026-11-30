@@ -23,21 +23,22 @@ local ENMITY_EVERY = 0.2 -- seconds between enmity order redraws while threat on
 -- The unlocked preview's members.
 local SAMPLES = {
     { name = "You", level = 60, class = "Paladin", classFile = "PALADIN", value = 4200, max = 5000,
-        power = 2400, powermax = 3800, token = "MANA", enmity = "3", share = 0.55 },
+        power = 2400, powermax = 3800, token = "MANA", enmity = "3", share = 0.55, role = "HEALER" },
     { name = "Thornwall", level = 60, class = "Warrior", classFile = "WARRIOR", value = 6100, max = 6800,
-        power = 45, powermax = 100, token = "RAGE", enmity = "A", share = 1 },
+        power = 45, powermax = 100, token = "RAGE", enmity = "A", share = 1, role = "TANK" },
     { name = "Mirelle", level = 60, class = "Priest", classFile = "PRIEST", value = 3500, max = 3900,
-        power = 3100, powermax = 5200, token = "MANA", casting = true, enmity = "5", share = 0.2 },
+        power = 3100, powermax = 5200, token = "MANA", casting = true, enmity = "5", share = 0.2, role = "HEALER" },
     { name = "Sable", level = 59, class = "Rogue", classFile = "ROGUE", value = 1600, max = 4300,
-        power = 80, powermax = 100, token = "ENERGY", enmity = "2", share = 0.8 },
+        power = 80, powermax = 100, token = "ENERGY", enmity = "2", share = 0.8, role = "DAMAGER",
+        center = "RaidFrame-Icon-SummonPending" },
     { name = "Quillon", level = 60, class = "Mage", classFile = "MAGE", value = 3000, max = 3600,
-        power = 900, powermax = 5800, token = "MANA", enmity = "4", share = 0.35 },
+        power = 900, powermax = 5800, token = "MANA", enmity = "4", share = 0.35, role = "DAMAGER" },
 }
 
 -- Global events and what they redraw on every member shown.
 local EVENTS = {
     GROUP_ROSTER_UPDATE = "Roster", PLAYER_ENTERING_WORLD = "UpdateAll", PLAYER_TARGET_CHANGED = "UpdateTarget",
-    RAID_TARGET_UPDATE = "UpdateIcons", PARTY_LEADER_CHANGED = "UpdateIcons",
+    RAID_TARGET_UPDATE = "UpdateIcons", PARTY_LEADER_CHANGED = "UpdateIcons", PLAYER_ROLES_ASSIGNED = "Roles",
 }
 local STATUS_WAIT = 0.4 -- seconds a settings change waits before the status rows are built again (steppers repeat)
 
@@ -50,6 +51,10 @@ local function GroupingOrder(own, next)
     for group = 1, 8 do order[group] = (group == own and "1") or (group == next and "2") or "9" end
     return table.concat(order, ",")
 end
+
+-- FFXIV's party list order: tanks, then healers, then damage; anyone without a role after them.
+local ROLE_RANK = { TANK = 1, HEALER = 2, DAMAGER = 3 }
+local ROLE_ORDER = "TANK,HEALER,DAMAGER,NONE" -- the raid header's (groupBy "ASSIGNEDROLE")
 
 local function SizeSnippet(db)
     return ("self:SetWidth(%d)\nself:SetHeight(%d)"):format(ns.Row.Width(db), db.rowHeight)
@@ -140,7 +145,17 @@ function Party:Init()
             return
         end
         local method = EVENTS[event]
-        if method == "Roster" then
+        if method == "Roles" then
+            -- New roles: the badges, the party's order, and the raid header sorted again (any attribute set makes it
+            -- look at the raid afresh; out of combat only, and its own roster events follow anyway).
+            self:Redraw("UpdateIcons")
+            self:Sort()
+            if ns.db.sortRole and not InCombatLockdown() then
+                self.rolesSeen = (self.rolesSeen or 0) + 1
+                self.header:SetAttribute("rolesSeen", self.rolesSeen)
+            end
+            return
+        elseif method == "Roster" then
             -- Roster changes come in bursts: looked at once, a frame later.
             if self.redrawSoon then return end
             self.redrawSoon = true
@@ -172,17 +187,76 @@ function Party:RosterChanged()
     self:UpdateTitle()
     self:EnmitySoon()
     if not self:SetGroups(self.header) then self.pending = true end
+    self:Sort()
 end
 
--- The full party's two groups on the header (out of combat only: false while it has to wait).
+-- The full party's two groups on the header (out of combat only: false while it has to wait), your group first, or
+-- everyone in them by role with "Sort by role" on (the header sorts them itself, in combat too).
 function Party:SetGroups(header)
     local own, next = ns.FullGroups()
     local filter = own and (next and (own .. "," .. next) or tostring(own)) or "1"
-    if header:GetAttribute("groupFilter") == filter then return true end
+    local groupBy = ns.db.sortRole and "ASSIGNEDROLE" or "GROUP"
+    local grouping = ns.db.sortRole and ROLE_ORDER or GroupingOrder(own, next)
+    if header:GetAttribute("groupFilter") == filter and header:GetAttribute("groupBy") == groupBy
+        and header:GetAttribute("groupingOrder") == grouping then
+        return true
+    end
     if InCombatLockdown() then return false end
-    header:SetAttribute("groupingOrder", GroupingOrder(own, next))
+    header:SetAttribute("groupBy", groupBy)
+    header:SetAttribute("groupingOrder", grouping)
     header:SetAttribute("groupFilter", filter)
     return true
+end
+
+-- Outside a raid: you first, then your party (by role with "Sort by role" on; members before empty places, so the game
+-- showing a newcomer's button puts them at the end). The roots' indexes, top to bottom.
+local placed = {}
+local function RoleRank(index)
+    local unit = UNITS[index]
+    if not UnitExists(unit) then return 9 end
+    return ns.db.sortRole and (ROLE_RANK[ns.Row.Role(unit)] or 4) or 1
+end
+
+function Party:Order()
+    wipe(placed)
+    for i = 2, #UNITS do placed[#placed + 1] = i end
+    if ns.db.locked then
+        -- By hand, not table.sort: equal ranks keep the party's own order.
+        for i = 2, #placed do
+            local index, rank, j = placed[i], RoleRank(placed[i]), i - 1
+            while j >= 1 and RoleRank(placed[j]) > rank do
+                placed[j + 1] = placed[j]
+                j = j - 1
+            end
+            placed[j + 1] = index
+        end
+    end
+    table.insert(placed, 1, 1)
+    return placed
+end
+
+-- The party's rows in that order (out of combat; in combat once it ends), each place number following its row.
+function Party:Sort()
+    if InCombatLockdown() then
+        self.pending = true
+        return
+    end
+    local order, spacing = self:Order(), ns.db.spacing
+    for place, index in ipairs(order) do
+        local root, row = self.roots[index], self.rows[index]
+        if place > 1 then
+            root:ClearAllPoints()
+            root:SetPoint("TOPLEFT", self.roots[order[place - 1]], "BOTTOMLEFT", 0, -spacing)
+        end
+        if row.index ~= place then
+            row.index = place
+            if row.shown and row.sample then
+                row:ShowSample()
+            elseif row.shown then
+                row.box.text:SetText(place)
+            end
+        end
+    end
 end
 
 function Party:UpdateTitle()
@@ -312,11 +386,9 @@ function Party:Apply()
         local row = self.rows[i]
         root:SetScale(db.scale)
         root:SetSize(width, height)
-        root:ClearAllPoints()
         if i == 1 then
+            root:ClearAllPoints()
             root:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
-        else
-            root:SetPoint("TOPLEFT", self.roots[i - 1], "BOTTOMLEFT", 0, -db.spacing)
         end
         row:Layout(db) -- before the watch below can show it and draw it
         if db.locked then
@@ -329,6 +401,7 @@ function Party:Apply()
         end
         ApplyRow(row, root, db, db.locked or i == 1)
     end
+    self:Sort() -- the other rows placed under the first
 
     -- The full party where the first row is; its buttons sized before the header lays them out again from them.
     local header = self.header
