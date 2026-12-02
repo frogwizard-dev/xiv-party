@@ -6,6 +6,8 @@ local UI = ns.UI
 local STYLES = UI.Options("pale", "Party list (thin pale rim)", "framed", "Framed (gold rim)", "line", "Line (thin glow)")
 local COLOR_MODES = UI.Options("pale", "One colour (below)", "xiv", "FFXIV colour for each power", "wow",
     "WoW power colours")
+local RAID_PARTY = UI.Options("full", "Full party: my group and the next, up to ten", "light",
+    "Light party: my group only, every group in a box")
 local STATUS_MODES = UI.Options("mine", "Debuffs, then my buffs on them", "all", "Debuffs, then all buffs",
     "debuffs", "Debuffs only")
 
@@ -84,6 +86,7 @@ local function BuildAlliance(page)
     local place = UI.Placer(page)
     place(UI.Checkbox(page, "Show the rest of the raid as alliance lists", cfg, "enabled"), 28)
     place(UI.Checkbox(page, "Hide Blizzard's raid frames", cfg, "hideBlizzard"), 34)
+    place(UI.Dropdown(page, "Party list in a raid", RAID_PARTY, ns.db, "raidParty"), 34)
     place(UI.Stepper(page, "Scale", 0.5, 2, 0.05, cfg, "scale", "%.2f"), 26)
     place(UI.Stepper(page, "Groups side by side", 1, 8, 1, cfg, "columns"), 26)
     place(UI.Stepper(page, "Width", 70, 250, 5, cfg, "width"), 26)
@@ -92,7 +95,8 @@ local function BuildAlliance(page)
     place(UI.Stepper(page, "Name size", 7, 18, 1, cfg, "nameSize"), 26)
     place(UI.Stepper(page, "Space between groups", 0, 40, 1, cfg, "spacing"), 32)
     place(UI.Help(page, "In a raid the party list is the full party (your group and the next, up to ten), and "
-        .. "these show the other groups, a box each. "
+        .. "these show the other groups, a box each. With the light party, the list is your group alone and "
+        .. "every group, yours too, has a box (battlegrounds keep the full party). "
         .. "Unlock (Layout) to drag them; every box shows while unlocked. A group that was empty when a fight "
         .. "started gets its box once it ends.", 400), 44)
 end

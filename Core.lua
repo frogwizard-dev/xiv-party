@@ -44,6 +44,9 @@ ns.defaults = {
     centerIcons = true, -- a summon or resurrection on its way, over the job icon
     sortRole = true,    -- you first, then tanks, healers, damage (FFXIV's order); off: the game's party order
     sortMe = false,     -- with sortRole: you sorted among them by your role too, not always first
+    -- In a raid (not a battleground): "full" your group and the next, up to ten; "light" your group only, with every
+    -- group, yours too, in the alliance boxes.
+    raidParty = "full",
     number = true,      -- their place in the list, in a small box before the name
     enmity = true,      -- the enmity order on your target by the icon: "A" for the one it's attacking, then 1, 2...
     font = FONTS .. "SourceSans3.ttf",
@@ -140,13 +143,22 @@ function ns.SecureParts(button)
     return menuName
 end
 
--- The full party's raid groups: yours, and the lowest-numbered other one with someone in it (nil outside a raid).
+-- "Light party in a raid" chosen and not in a battleground (a battleground keeps the full party and the boxes).
+function ns.LightRaid()
+    if ns.db.raidParty ~= "light" then return false end
+    local _, instanceType = IsInInstance()
+    return instanceType ~= "pvp"
+end
+
+-- The party list's raid groups: yours, and the lowest-numbered other one with someone in it (nil outside a raid);
+-- yours alone with LightRaid.
 local filled = {}
 function ns.FullGroups()
     local index = UnitInRaid("player")
     if not index then return nil end
     local _, _, own = GetRaidRosterInfo(index)
     own = FrogLib.Safe(own)
+    if ns.LightRaid() then return own, nil end
     wipe(filled)
     for member = 1, GetNumGroupMembers() do
         local _, _, subgroup = GetRaidRosterInfo(member)

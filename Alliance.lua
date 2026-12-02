@@ -300,10 +300,11 @@ function Alliance:RosterChanged()
     self:Layout()
 end
 
--- Which groups have someone in them beyond the full party's two (as bits): the same as last time, and the boxes stay
--- where they are.
+-- Which groups have someone in them beyond the full party's two (as bits; every group with someone in it, yours too,
+-- with the light party in a raid): the same as last time, and the boxes stay where they are.
 local function Signature()
     local own, next = ns.FullGroups()
+    if ns.LightRaid() then own = nil end
     for group = 1, GROUPS do counts[group] = 0 end
     if IsInRaid() then
         for index = 1, GetNumGroupMembers() do
@@ -319,7 +320,7 @@ local function Signature()
     return filled
 end
 
--- The boxes wanted, in rows of `columns`: every group with someone in it beyond the full party's (all eight while
+-- The boxes wanted, in rows of `columns`: every group with someone in it beyond the party list's (all eight while
 -- unlocked).
 -- force: the settings changed, so even the same groups are laid out again.
 function Alliance:Layout(force)

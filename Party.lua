@@ -174,6 +174,8 @@ function Party:Init()
         end
         self:Redraw(method)
         if event == "PLAYER_TARGET_CHANGED" then self:EnmitySoon() end
+        -- Into or out of a battleground: the light party in a raid becomes the full party there, and back.
+        if event == "PLAYER_ENTERING_WORLD" then self:RosterChanged() end
     end)
     self:Apply()
 end
@@ -284,7 +286,7 @@ function Party:UpdateTitle()
     end
     -- Over nothing (alone, not shown alone) it stays off, unless unlocked.
     text:SetShown(not ns.db.locked or ns.db.showSolo or IsInGroup())
-    text:SetText(IsInRaid() and "FULL PARTY" or "LIGHT PARTY")
+    text:SetText((IsInRaid() and not ns.LightRaid()) and "FULL PARTY" or "LIGHT PARTY")
 end
 
 ------------------------------------------------------------------------------
