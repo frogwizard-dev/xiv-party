@@ -234,12 +234,12 @@ function Party:Order()
     if ns.db.locked then
         -- By hand, not table.sort: equal ranks keep the party's own order.
         for i = 2, #placed do
-            local index, rank, j = placed[i], RoleRank(placed[i]), i - 1
-            while j >= 1 and RoleRank(placed[j]) > rank do
-                placed[j + 1] = placed[j]
-                j = j - 1
+            local index, rank, before = placed[i], RoleRank(placed[i]), i - 1
+            while before >= 1 and RoleRank(placed[before]) > rank do
+                placed[before + 1] = placed[before]
+                before = before - 1
             end
-            placed[j + 1] = index
+            placed[before + 1] = index
         end
     end
     if not me then table.insert(placed, 1, 1) end

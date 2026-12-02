@@ -49,7 +49,9 @@ local NEEDS = {
 -- The small role badge on the job icon's corner (Blizzard's own art).
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
 -- Over the job icon while a summon or a resurrection is coming to them: Blizzard's raid frame icons.
-local SUMMON_ATLAS = { "RaidFrame-Icon-SummonPending", "RaidFrame-Icon-SummonAccepted", "RaidFrame-Icon-SummonDeclined" }
+-- By Enum.SummonStatus: 1 pending, 2 accepted, 3 declined.
+local SUMMON_ATLAS = { "RaidFrame-Icon-SummonPending", "RaidFrame-Icon-SummonAccepted",
+    "RaidFrame-Icon-SummonDeclined" }
 local REZ_ATLAS = "RaidFrame-Icon-Rez"
 
 -- A member's role: the one the group finder or the leader gave them, or the raid's main tank mark where none was
@@ -470,11 +472,8 @@ end
 -- dims under it. Read plainly or not at all: a secret answer shows nothing.
 local function CenterAtlas(unit)
     if C_IncomingSummon and Safe(C_IncomingSummon.HasIncomingSummon(unit)) == true then
-        local status = Safe(C_IncomingSummon.IncomingSummonStatus(unit))
-        local summon = Enum.SummonStatus
-        if summon and status == summon.Pending then return SUMMON_ATLAS[1] end
-        if summon and status == summon.Accepted then return SUMMON_ATLAS[2] end
-        if summon and status == summon.Declined then return SUMMON_ATLAS[3] end
+        local atlas = SUMMON_ATLAS[Safe(C_IncomingSummon.IncomingSummonStatus(unit))]
+        if atlas then return atlas end
     end
     if UnitHasIncomingResurrection and Safe(UnitHasIncomingResurrection(unit)) == true then return REZ_ATLAS end
     return nil

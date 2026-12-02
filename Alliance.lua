@@ -167,8 +167,8 @@ function Member:UpdateTarget()
 end
 
 -- The unlocked preview's members: plain frames drawn as a member is, a box full of them in every group.
-local SAMPLE_NAMES = { "Aldric", "Brynn", "Corvin", "Dalia", "Elowen", "Fenwick", "Garran", "Hesper", "Isolde", "Jorund",
-    "Kestra", "Lucan", "Maelis", "Norrin", "Odessa", "Perrin", "Quenna", "Rowan", "Sabine", "Torvald" }
+local SAMPLE_NAMES = { "Aldric", "Brynn", "Corvin", "Dalia", "Elowen", "Fenwick", "Garran", "Hesper", "Isolde",
+    "Jorund", "Kestra", "Lucan", "Maelis", "Norrin", "Odessa", "Perrin", "Quenna", "Rowan", "Sabine", "Torvald" }
 local SAMPLE_CLASSES = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "HUNTER", "DRUID", "WARLOCK", "PALADIN", "SHAMAN" }
 
 local function NewSample(box)
@@ -181,13 +181,13 @@ local function NewSample(box)
     return member
 end
 
--- Sample `n` (counting across every box): a name in class colour over a gauge part full, the odd one dead.
-function Member:ShowSample(n)
-    self.name:SetText(SAMPLE_NAMES[(n - 1) % #SAMPLE_NAMES + 1])
-    ns.NameColor(self.name, SAMPLE_CLASSES[(n - 1) % #SAMPLE_CLASSES + 1])
+-- Sample number `place` (counting across every box): a name in class colour over a gauge part full, the odd one dead.
+function Member:ShowSample(place)
+    self.name:SetText(SAMPLE_NAMES[(place - 1) % #SAMPLE_NAMES + 1])
+    ns.NameColor(self.name, SAMPLE_CLASSES[(place - 1) % #SAMPLE_CLASSES + 1])
     self.content:SetAlpha(1)
     self.targeted:Hide()
-    if n % 11 == 0 then
+    if place % 11 == 0 then
         self.hp:SetValues(0, 1, true)
         self.hp:SetColor(GREY[1], GREY[2], GREY[3])
         self.status:SetText(DEAD or "Dead")
@@ -195,7 +195,7 @@ function Member:ShowSample(n)
         return
     end
     self.status:Hide()
-    self.hp:SetValues(40 + (n * 37) % 61, 100, true)
+    self.hp:SetValues(40 + (place * 37) % 61, 100, true)
     local color = ns.db.hpColor
     self.hp:SetColor(color.r, color.g, color.b)
 end

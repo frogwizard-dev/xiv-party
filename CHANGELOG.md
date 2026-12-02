@@ -1,5 +1,9 @@
 # XIVParty
 
+## 0.2.3
+
+- **Tidier code**: the summon and resurrect icons, the role sort and the raid preview read more plainly inside. Nothing changes in game.
+
 ## 0.2.2
 
 - **Light party in a raid**: "Party list in a raid" on the Alliance lists page. "Light party" shows only your own group of five in the party list, and every raid group with someone in it, Group 1 to Group 8 and yours too, in its numbered box. Battlegrounds keep the full party and the boxes as before, and a five-player party is unchanged. "Full party" (your group and the next, up to ten) stays the default.
