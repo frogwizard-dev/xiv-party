@@ -1,5 +1,10 @@
 # XIVParty
 
+## 0.2.4
+
+- **Show me in the list**: a new setting on the Layout page, under Unlock. Turn it off to see only the other members, for when you have a player frame of your own (XIV Player, say). The enmity numbers still count you. It covers a raid's party list too, where someone joining or moving into your groups mid-fight shows up once the fight ends. On to start with, as FFXIV always shows you.
+- "Show me on my own too" is now "Even when I'm not in a group", under it, since it only ever covered being on your own.
+
 ## 0.2.3
 
 - **Tidier code**: the summon and resurrect icons, the role sort and the raid preview read more plainly inside. Nothing changes in game.

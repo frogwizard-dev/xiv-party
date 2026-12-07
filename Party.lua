@@ -8,7 +8,8 @@ local _, ns = ...
 -- buttons are made at login (EllesmereUI's startingIndex trick) and only filled in here, their unit handed to each
 -- row as the header changes it. The rest of a bigger raid is the alliance lists (Alliance.lua). Everything hangs
 -- from the first row, dragged while unlocked; secure frames only change out of combat, so a settings change or a
--- new pair of groups in combat waits for the end of it.
+-- new pair of groups in combat waits for the end of it. "Show me in the list" off leaves you out (for a player frame
+-- of your own): your button stays hidden, and in a raid the header is given the others' names.
 
 local Secure = FrogLib.Secure
 local issecret, Safe = FrogLib.issecret, FrogLib.Safe
@@ -151,12 +152,14 @@ function Party:Init()
             self:EnmitySoon()
             return
         end
-        local method = EVENTS[event]
+        local method = event == "UNIT_NAME_UPDATE" and "Roster" or EVENTS[event]
         if method == "Roles" then
             -- New roles: the badges, the party's order, and the raid header sorted again (any attribute set makes it
-            -- look at the raid afresh; out of combat only, and its own roster events follow anyway).
+            -- look at the raid afresh; out of combat only, and its own roster events follow anyway; its name list
+            -- without you is put in the new order).
             self:Redraw("UpdateIcons")
             self:Sort()
+            if not self:SetGroups(self.header) then self.pending = true end
             if ns.db.sortRole and not InCombatLockdown() then
                 self.rolesSeen = (self.rolesSeen or 0) + 1
                 self.header:SetAttribute("rolesSeen", self.rolesSeen)
@@ -199,27 +202,84 @@ function Party:RosterChanged()
     self:Sort()
 end
 
--- The full party's two groups on the header (out of combat only: false while it has to wait), your group first, or
--- everyone in them by role with "Sort by role" on (the header sorts them itself, in combat too).
+-- With "Show me in the list" off: the full party's members but you, by name, in the list's order (the header has no
+-- filter that leaves one member out, so it's given names). Read out of combat, so someone joining mid-fight shows
+-- once it ends, as a new pair of groups does. nil where the game hides one, or for a name the header would read as a
+-- number ("Nan", "Inf"): then the groups, you among them. Also whether someone of theirs hasn't a name yet (a
+-- newcomer's can take a moment): left out until it comes.
+local members, ranks = {}, {}
+local function ByRank(first, second) return ranks[first] < ranks[second] end
+
+local function NameList(own, next)
+    wipe(members)
+    wipe(ranks)
+    local unnamed = false
+    for index = 1, GetNumGroupMembers() do
+        local name, _, subgroup, _, _, _, _, _, _, _, _, role = GetRaidRosterInfo(index)
+        local me = UnitIsUnit("raid" .. index, "player")
+        if issecret(name) or issecret(subgroup) or issecret(me) or (ns.db.sortRole and issecret(role))
+            or tonumber(name) then
+            return nil
+        end
+        local theirs = subgroup == own or subgroup == next
+        if theirs and (not name or name == UNKNOWNOBJECT) then
+            unnamed = true
+        elseif theirs and not me then
+            -- The header's own order: by role (no role after "NONE"), then raid place, with "Sort by role"; else by
+            -- group.
+            local rank = subgroup == own and 1 or 2
+            if ns.db.sortRole then rank = ROLE_RANK[role] or (role == "NONE" and 4 or 5) end
+            ranks[name] = rank * 100 + index
+            members[#members + 1] = name
+        end
+    end
+    table.sort(members, ByRank)
+    return table.concat(members, ","), unnamed
+end
+
+-- The full party on the header (out of combat only: false while it has to wait): its two groups, your group first or
+-- everyone in them by role with "Sort by role" on (the header sorts them itself, in combat too), or their names but
+-- yours. Set in an order the header can lay out at every step: a name list counts only without a group filter, and
+-- groupBy reads the grouping order. false for an attribute not used.
+local NAME_KEYS = { "nameList", "sortMethod", "groupFilter", "groupBy" }
+local GROUP_KEYS = { "groupFilter", "groupingOrder", "groupBy", "sortMethod", "nameList" }
+local wanted = {}
 function Party:SetGroups(header)
     local own, next = ns.FullGroups()
-    local filter = own and (next and (own .. "," .. next) or tostring(own)) or "1"
-    local groupBy = ns.db.sortRole and "ASSIGNEDROLE" or "GROUP"
-    local grouping = ns.db.sortRole and ROLE_ORDER or GroupingOrder(own, next)
-    if header:GetAttribute("groupFilter") == filter and header:GetAttribute("groupBy") == groupBy
-        and header:GetAttribute("groupingOrder") == grouping then
-        return true
+    local names, unnamed
+    if own and not ns.db.showMe then names, unnamed = NameList(own, next) end
+    -- A name still to come: the list is made again when it does.
+    if self.events then
+        if unnamed then
+            self.events:RegisterEvent("UNIT_NAME_UPDATE")
+        else
+            self.events:UnregisterEvent("UNIT_NAME_UPDATE")
+        end
     end
+    local keys = names and NAME_KEYS or GROUP_KEYS
+    if names then
+        wanted.nameList, wanted.sortMethod, wanted.groupBy, wanted.groupFilter = names, "NAMELIST", false, false
+    else
+        wanted.groupFilter = own and (next and (own .. "," .. next) or tostring(own)) or "1"
+        wanted.groupingOrder = ns.db.sortRole and ROLE_ORDER or GroupingOrder(own, next)
+        wanted.groupBy = ns.db.sortRole and "ASSIGNEDROLE" or "GROUP"
+        wanted.sortMethod, wanted.nameList = "INDEX", false
+    end
+    local changed = false
+    for _, key in ipairs(keys) do
+        if header:GetAttribute(key) ~= wanted[key] then changed = true end
+    end
+    if not changed then return true end
     if InCombatLockdown() then return false end
-    header:SetAttribute("groupBy", groupBy)
-    header:SetAttribute("groupingOrder", grouping)
-    header:SetAttribute("groupFilter", filter)
+    for _, key in ipairs(keys) do
+        if header:GetAttribute(key) ~= wanted[key] then header:SetAttribute(key, wanted[key]) end
+    end
     return true
 end
 
--- Outside a raid: you first, then your party (by role with "Sort by role" on, you among them too with "sortMe"; members
--- before empty places, so the game showing a newcomer's button puts them at the end). The roots' indexes, top to
--- bottom. Unlocked, the rows' own order: your row is the handle you drag.
+-- Outside a raid: you first, then your party (by role with "Sort by role" on, you among them too with "sortMe", left
+-- out with "Show me in the list" off; members before empty places, so the game showing a newcomer's button puts them
+-- at the end). The roots' indexes, top to bottom. Unlocked, the rows' own order: your row is the handle you drag.
 local placed = {}
 local function RoleRank(index)
     local unit = UNITS[index]
@@ -229,7 +289,9 @@ end
 
 function Party:Order()
     wipe(placed)
-    local me = ns.db.locked and ns.db.sortRole and ns.db.sortMe
+    local db = ns.db
+    local hideMe = db.locked and not db.showMe
+    local me = db.locked and db.showMe and db.sortRole and db.sortMe
     for i = me and 1 or 2, #UNITS do placed[#placed + 1] = i end
     if ns.db.locked then
         -- By hand, not table.sort: equal ranks keep the party's own order.
@@ -242,7 +304,7 @@ function Party:Order()
             placed[before + 1] = index
         end
     end
-    if not me then table.insert(placed, 1, 1) end
+    if not (me or hideMe) then table.insert(placed, 1, 1) end
     return placed
 end
 
@@ -284,8 +346,8 @@ function Party:UpdateTitle()
         text:Hide()
         return
     end
-    -- Over nothing (alone, not shown alone) it stays off, unless unlocked.
-    text:SetShown(not ns.db.locked or ns.db.showSolo or IsInGroup())
+    -- Over nothing (alone, not shown alone or not shown at all) it stays off, unless unlocked.
+    text:SetShown(not ns.db.locked or IsInGroup() or (ns.db.showSolo and ns.db.showMe))
     text:SetText((IsInRaid() and not ns.LightRaid()) and "FULL PARTY" or "LIGHT PARTY")
 end
 
@@ -296,6 +358,8 @@ end
 
 local ranked = {}
 local function ByEnmity(first, second) return first.enmityValue > second.enmityValue end
+-- You while left out of the list ("Show me in the list" off): still counted in the order and the bars' top.
+local hiddenMe = { SetEnmity = function() end }
 
 function Party:EnmitySoon()
     if self.enmitySoon or not ns.db.enmity then return end
@@ -310,8 +374,10 @@ end
 function Party:UpdateEnmity()
     local wanted = ns.db.enmity and UnitExists("target") and Safe(UnitCanAttack("player", "target"))
     wipe(ranked)
+    local meShown = false
     for _, row in ipairs(self.all) do
         if row.shown and not row.sample then
+            meShown = meShown or row.isMe
             if not (wanted and row.unit) then
                 row:SetEnmity(nil)
             else
@@ -325,6 +391,13 @@ function Party:UpdateEnmity()
                     ranked[#ranked + 1] = row
                 end
             end
+        end
+    end
+    if wanted and not meShown then
+        local tanking, _, _, _, value = UnitDetailedThreatSituation("player", "target")
+        if not issecret(tanking) and not issecret(value) and value and value > 0 then
+            hiddenMe.enmityValue, hiddenMe.enmityTanking = value, tanking
+            ranked[#ranked + 1] = hiddenMe
         end
     end
     table.sort(ranked, ByEnmity)
@@ -362,11 +435,13 @@ function Party:StatusesSoon()
     C_Timer.After(STATUS_WAIT, Build)
 end
 
--- Each fixed button shown by the game: you (always, or only in a group), the others while they exist; none in a
--- raid, where the full party's header shows everyone.
+-- Each fixed button shown by the game: you (always, only in a group, or never), the others while they exist; none in
+-- a raid, where the full party's header shows everyone.
 local function Watch(root, index, db)
     local rule
-    if index == 1 then
+    if index == 1 and not db.showMe then
+        rule = "hide"
+    elseif index == 1 then
         rule = db.showSolo and "[@raid1,exists] hide; show" or "[@raid1,exists] hide; [@party1,exists] show; hide"
     else
         rule = ("[@raid1,exists] hide; [@party%d,exists] show; hide"):format(index - 1)
@@ -394,10 +469,12 @@ function Party:Apply()
     self.pending = nil
     local db = ns.db
     local width, height, step = ns.Row.Width(db), db.rowHeight, db.rowHeight + db.spacing
+    -- Without you the preview's samples move up a row, the others where they'll be (your row's still the handle).
+    local shift = db.showMe and 0 or 1
     local first = self.roots[1]
     first.unlockTint:ClearAllPoints()
     first.unlockTint:SetPoint("TOPLEFT", first, "TOPLEFT", -6, 6)
-    first.unlockTint:SetPoint("BOTTOMRIGHT", first, "TOPRIGHT", 6, -(step * #UNITS - db.spacing) - 6)
+    first.unlockTint:SetPoint("BOTTOMRIGHT", first, "TOPRIGHT", 6, -(step * (#UNITS - shift) - db.spacing) - 6)
     first.unlockTint:SetShown(not db.locked)
     -- Dragged only while unlocked (locked, its left button targets).
     if db.locked then first:RegisterForDrag() else first:RegisterForDrag("LeftButton") end
@@ -411,8 +488,8 @@ function Party:Apply()
             Watch(root, i, db)
         else
             UnregisterStateDriver(root, "visibility")
-            row.sample = SAMPLES[i]
-            root:Show()
+            row.sample = SAMPLES[i + shift]
+            root:SetShown(row.sample ~= nil)
         end
         ApplyRow(row, root, db, db.locked or i == 1)
     end
