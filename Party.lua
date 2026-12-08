@@ -105,8 +105,12 @@ function Party:Init()
     title.text:SetTextColor(0.95, 0.92, 0.82)
     self.title = title
 
-    -- The full party's header: buttons made now, out of combat, while it can show (it shows only in a raid).
-    local header = CreateFrame("Frame", "XIVPartyFull", UIParent, "SecureGroupHeaderTemplate")
+    -- The full party's header: buttons made now, out of combat, while it can show (it shows only in a raid). It sits
+    -- in a plain frame that's shown and hidden for it: a state driver writes its frame's "statehidden" five times a
+    -- second, and every attribute written on a shown header makes it sort the whole raid again (EllesmereUI).
+    local holder = CreateFrame("Frame", nil, UIParent)
+    self.headerHolder = holder
+    local header = CreateFrame("Frame", "XIVPartyFull", holder, "SecureGroupHeaderTemplate")
     header:SetFrameStrata("LOW")
     header:SetAttribute("template", "SecureUnitButtonTemplate")
     header:SetAttribute("templateType", "Button")
@@ -146,7 +150,16 @@ function Party:Init()
     self.events = events
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_ENABLED" then
-            if self.pending then self:Apply() end
+            -- Only what had to wait: the settings (everything), the full party's groups, or the party's order.
+            if self.pending then
+                self:Apply()
+                return
+            end
+            if self.groupsPending then
+                self.groupsPending = nil
+                self:SetGroups(self.header)
+            end
+            if self.sortPending then self:Sort() end
             return
         elseif event == "UNIT_THREAT_LIST_UPDATE" then
             self:EnmitySoon()
@@ -159,7 +172,7 @@ function Party:Init()
             -- without you is put in the new order).
             self:Redraw("UpdateIcons")
             self:Sort()
-            if not self:SetGroups(self.header) then self.pending = true end
+            if not self:SetGroups(self.header) then self.groupsPending = true end
             if ns.db.sortRole and not InCombatLockdown() then
                 self.rolesSeen = (self.rolesSeen or 0) + 1
                 self.header:SetAttribute("rolesSeen", self.rolesSeen)
@@ -196,9 +209,11 @@ function Party:RosterChanged()
     for _, row in ipairs(self.all) do
         if row.shown and not row.sample then row:SetUnit(row.root:GetAttribute("unit")) end
     end
+    -- The same people can have new marks of office (assist, main tank), which come with no event of their own.
+    self:Redraw("UpdateIcons")
     self:UpdateTitle()
     self:EnmitySoon()
-    if not self:SetGroups(self.header) then self.pending = true end
+    if not self:SetGroups(self.header) then self.groupsPending = true end
     self:Sort()
 end
 
@@ -311,9 +326,10 @@ end
 -- The party's rows in that order (out of combat; in combat once it ends), each place number following its row.
 function Party:Sort()
     if InCombatLockdown() then
-        self.pending = true
+        self.sortPending = true
         return
     end
+    self.sortPending = nil
     local order, spacing = self:Order(), ns.db.spacing
     for place, index in ipairs(order) do
         local root, row = self.roots[index], self.rows[index]
@@ -418,8 +434,8 @@ end
 -- Settings
 ------------------------------------------------------------------------------
 
--- The status rows are built again only once the settings stop changing: each build is a new container (the old one
--- can't be freed), and a stepper held down changes them several times a second.
+-- The status rows are changed only once the settings stop changing: each change makes the game look at every aura on
+-- every row again, and a stepper held down changes them several times a second.
 function Party:StatusesSoon()
     self.statusesAt = GetTime()
     if self.statusesWaiting then return end
@@ -466,7 +482,7 @@ function Party:Apply()
         self.pending = true
         return
     end
-    self.pending = nil
+    self.pending, self.groupsPending = nil, nil
     local db = ns.db
     local width, height, step = ns.Row.Width(db), db.rowHeight, db.rowHeight + db.spacing
     -- Without you the preview's samples move up a row, the others where they'll be (your row's still the handle).
@@ -512,11 +528,19 @@ function Party:Apply()
         row.root:SetSize(width, height)
         ApplyRow(row, row.root, db, db.locked)
     end
-    header:SetAttribute("yOffset", -db.spacing)
-    header:SetAttribute("initialConfigFunction", SizeSnippet(db))
+    ns.SetAttribute(header, "yOffset", -db.spacing)
+    ns.SetAttribute(header, "initialConfigFunction", SizeSnippet(db))
     self:SetGroups(header)
-    -- Unlocked, the preview rows take its place.
-    header:SetShown(db.locked)
+    -- Shown only in a raid (outside one it has nobody, but would still look at every roster and name change);
+    -- unlocked, the preview rows take its place. The holder is what shows and hides; the header itself stays shown.
+    header:Show()
+    local holder = self.headerHolder
+    if db.locked then
+        RegisterStateDriver(holder, "visibility", "[@raid1,exists] show; hide")
+    else
+        UnregisterStateDriver(holder, "visibility")
+        holder:Hide()
+    end
     if db.enmity then
         self.events:RegisterUnitEvent("UNIT_THREAT_LIST_UPDATE", "target")
     else

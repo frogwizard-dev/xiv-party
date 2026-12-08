@@ -276,7 +276,8 @@ function Alliance:Init()
                 if member.shown then member:UpdateTarget() end
             end
         elseif event == "PLAYER_REGEN_ENABLED" then
-            if self.pending then self:Apply() end
+            -- The settings (everything), or only the boxes for the groups as they are now.
+            if self.pending then self:Apply() elseif self.layoutPending then self:Layout() end
         elseif not self.rosterSoon then
             -- Roster changes come in bursts: looked at once, a frame later.
             self.rosterSoon = true
@@ -326,9 +327,10 @@ end
 function Alliance:Layout(force)
     if not self.container or not ns.db.alliance.enabled then return end
     if InCombatLockdown() then
-        self.pending = true
+        self.layoutPending = true
         return
     end
+    self.layoutPending = nil
     local db, cfg = ns.db, ns.db.alliance
     local filled = Signature()
     if not force and filled == self.filled then return end
@@ -360,6 +362,8 @@ function Alliance:Apply()
     if not self.container then return end
     if InCombatLockdown() then
         self.pending = true
+        -- Heard even while the lists are off, so turning them on in a fight still happens once it ends.
+        self.events:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
     self.pending = nil
@@ -395,7 +399,7 @@ function Alliance:Apply()
             frame:SetShown(not db.locked)
         end
         ns.Media:SetFont(box.label, db.font, math.max(8, cfg.nameSize - 1), db.outline)
-        box.header:SetAttribute("initialConfigFunction", SizeSnippet(cfg))
+        ns.SetAttribute(box.header, "initialConfigFunction", SizeSnippet(cfg))
     end
     self:Layout(true)
     -- Its events only while it's on.
@@ -403,12 +407,13 @@ function Alliance:Apply()
     for _, event in ipairs(events) do
         if cfg.enabled then self.events:RegisterEvent(event) else self.events:UnregisterEvent(event) end
     end
-    -- Shown in a raid (while unlocked always, to be placed).
+    -- Shown in a raid (while unlocked always, to be placed). "[@raid1,exists]", not "[group:raid]": the group condition
+    -- keeps the state it had when combat began (EllesmereUI).
     if not cfg.enabled then
         UnregisterStateDriver(container, "visibility")
         container:Hide()
     elseif db.locked then
-        RegisterStateDriver(container, "visibility", "[group:raid] show; hide")
+        RegisterStateDriver(container, "visibility", "[@raid1,exists] show; hide")
     else
         UnregisterStateDriver(container, "visibility")
         container:Show()

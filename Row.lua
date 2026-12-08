@@ -32,19 +32,28 @@ Row.__index = Row
 ns.Row = Row
 
 -- What each of the row's own unit events redraws, and the setting it needs on (NEEDS; others always listened to).
+-- Power: UNIT_POWER_UPDATE, as Blizzard's raid frames take it (UNIT_POWER_FREQUENT on fifteen rows was every tick of
+-- everyone's regen). A name can bring the class with it, so the job icon too. Coming into range, or into your phase,
+-- the statuses are read again: the game sends no aura events for someone out of sight.
 local HANDLERS = {
     UNIT_HEALTH = "UpdateHealth", UNIT_MAXHEALTH = "UpdateHealth", UNIT_FLAGS = "UpdateHealth",
     UNIT_CONNECTION = "UpdateAll", UNIT_HEAL_PREDICTION = "UpdateShields", UNIT_ABSORB_AMOUNT_CHANGED = "UpdateShields",
-    UNIT_POWER_FREQUENT = "UpdatePower", UNIT_MAXPOWER = "UpdatePower", UNIT_DISPLAYPOWER = "UpdatePower",
-    UNIT_NAME_UPDATE = "UpdateName", UNIT_LEVEL = "UpdateName", UNIT_IN_RANGE_UPDATE = "UpdateRange",
-    UNIT_THREAT_SITUATION_UPDATE = "UpdateAggro",
+    UNIT_POWER_UPDATE = "UpdatePower", UNIT_MAXPOWER = "UpdatePower", UNIT_DISPLAYPOWER = "UpdatePower",
+    UNIT_NAME_UPDATE = "UpdateIdentity", UNIT_LEVEL = "UpdateName", UNIT_IN_RANGE_UPDATE = "RangeChanged",
+    UNIT_PHASE = "RangeChanged", UNIT_THREAT_SITUATION_UPDATE = "UpdateAggro",
     INCOMING_SUMMON_CHANGED = "UpdateCenter", INCOMING_RESURRECT_CHANGED = "UpdateCenter",
 }
 local NEEDS = {
-    UNIT_HEAL_PREDICTION = "heals", UNIT_ABSORB_AMOUNT_CHANGED = "absorb", UNIT_POWER_FREQUENT = "showMP",
+    UNIT_HEAL_PREDICTION = "heals", UNIT_ABSORB_AMOUNT_CHANGED = "absorb", UNIT_POWER_UPDATE = "showMP",
     UNIT_MAXPOWER = "showMP", UNIT_DISPLAYPOWER = "showMP", UNIT_THREAT_SITUATION_UPDATE = "aggro",
     INCOMING_SUMMON_CHANGED = "centerIcons", INCOMING_RESURRECT_CHANGED = "centerIcons",
 }
+
+-- Whether a number's text shows the percent (as FrogLib's Text reads it, any case; compiled once per text): only
+-- then is it worked out.
+local function UsesPercent(template)
+    return type(template) == "string" and FrogLib.Text.Compile(template).uses.percent == true
+end
 
 -- The small role badge on the job icon's corner (Blizzard's own art).
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
@@ -108,7 +117,11 @@ function Row.New(root, unit, index)
     row.role:Hide()
     row.center = content:CreateTexture(nil, "OVERLAY", nil, 2)
     row.center:Hide()
-    row.enmity = FrogLib.Text.Shadowed(content)
+    -- The enmity order on a frame of its own: where the game hides the numbers it's shown from a secret yes/no
+    -- (SetAlphaFromBoolean), which draws nothing on a font string (EllesmereUI).
+    row.enmityFrame = CreateFrame("Frame", nil, content)
+    row.enmityFrame:SetAllPoints()
+    row.enmity = FrogLib.Text.Shadowed(row.enmityFrame)
     row.enmity:SetJustifyH("LEFT")
     Tint(row.enmity)
     local enmityBar = CreateFrame("StatusBar", nil, content)
@@ -292,11 +305,10 @@ local function StyleStatus(slot)
     slot.duration:SetShown(cfg.showTimer)
 end
 
-local GROUPS = {
-    debuffs = { { "harm", "HARMFUL", true } },
-    mine = { { "harm", "HARMFUL", true }, { "mine", "HELPFUL|PLAYER" } },
-    all = { { "harm", "HARMFUL", true }, { "help", "HELPFUL" } },
-}
+-- Each mode's groups: debuffs first, then your buffs or everyone's. The filter of each, in the order they're added.
+local GROUP_FILTER = { harm = "HARMFUL", mine = "HELPFUL|PLAYER", help = "HELPFUL" }
+local GROUP_ORDER = { "harm", "mine", "help" }
+local MODES = { debuffs = { harm = true }, mine = { harm = true, mine = true }, all = { harm = true, help = true } }
 
 local function StatusSignature(db)
     local cfg = db.statuses
@@ -304,7 +316,9 @@ local function StatusSignature(db)
         Row.Width(db), db.rowHeight }, "|")
 end
 
--- false when it has to wait for the end of combat.
+-- One container per row for the whole session: the engine never frees an aura group's buttons (ten at a time), so a
+-- new one for each settings change left the old one's behind. Groups are added the first time a mode wants them, then
+-- switched on and off, resized and moved in place. false when it has to wait for the end of combat.
 function Row:BuildStatuses(db)
     local signature = StatusSignature(db)
     if self.statusSignature == signature then
@@ -312,34 +326,60 @@ function Row:BuildStatuses(db)
         return true
     end
     if InCombatLockdown() then return false end
-    AuraKit.Release(self.statuses)
-    self.statuses, self.statusUnit, self.statusSlots, self.statusSignature = nil, nil, {}, signature
     local cfg = db.statuses
-    if not cfg.enabled then return true end
-    local container = AuraKit.NewContainer(self.content)
-    if not container then return true end
+    local container = self.statuses
+    if not container then
+        self.statusSignature = signature
+        if not cfg.enabled then return true end -- made the first time it's wanted
+        container = AuraKit.NewContainer(self.content)
+        if not container then return true end
+        -- Pinned to a holder of ours, which is what moves: a container is placed once, before its groups.
+        local holder = CreateFrame("Frame", nil, self.content)
+        holder:SetSize(1, 1)
+        self.statusHolder = holder
+        container:SetPoint("TOPLEFT", holder, "TOPLEFT")
+        AuraKit.Flow(container, "TOPLEFT", "RIGHT", "DOWN")
+        self.statuses, self.statusOn, self.statusSlots = container, {}, {}
+    end
+    self.statusSignature = signature
     -- Centred in the row with the timers under the icons.
     local tall = cfg.size + (cfg.showTimer and 10 or 0)
-    container:SetPoint("TOPLEFT", self.content, "TOPLEFT", Row.Width(db) + 8,
+    local holder = self.statusHolder
+    holder:ClearAllPoints()
+    holder:SetPoint("TOPLEFT", self.content, "TOPLEFT", Row.Width(db) + 8,
         -math.max(0, math.floor((db.rowHeight - tall) / 2 + 0.5)))
-    AuraKit.Flow(container, "TOPLEFT", "RIGHT", "DOWN")
     local layout = { elementWidth = cfg.size, elementHeight = cfg.size, elementSpacing = cfg.spacing,
         lineSpacing = cfg.spacing + (cfg.showTimer and 12 or 0) }
-    local slots = self.statusSlots
-    for _, group in ipairs(GROUPS[cfg.mode] or GROUPS.mine) do
-        local harmful = group[3]
-        pcall(container.AddAuraGroup, container, group[1], group[2], {
-            maxFrameCount = cfg.max, sortMethod = SORT, sortDirection = SORT_DIR, layout = layout,
-            initializeFrame = function(button)
-                slots[#slots + 1] = AuraKit.InitButton(button, { border = harmful and DEBUFF_BORDER or nil,
-                    style = StyleStatus })
-            end,
-        })
+    local wanted = cfg.enabled and (MODES[cfg.mode] or MODES.mine) or {}
+    local slots, on = self.statusSlots, self.statusOn
+    for _, key in ipairs(GROUP_ORDER) do
+        local want = wanted[key] or false
+        if on[key] == nil then
+            local harmful = key == "harm"
+            if want and pcall(container.AddAuraGroup, container, key, GROUP_FILTER[key], {
+                maxFrameCount = cfg.max, sortMethod = SORT, sortDirection = SORT_DIR, layout = layout,
+                initializeFrame = function(button)
+                    slots[#slots + 1] = AuraKit.InitButton(button, { border = harmful and DEBUFF_BORDER or nil,
+                        style = StyleStatus })
+                end,
+            }) then
+                on[key] = true
+            end
+        else
+            if want then
+                pcall(container.SetAuraGroupMaxFrameCount, container, key, cfg.max)
+                pcall(container.SetAuraGroupLayout, container, key, layout)
+            end
+            if on[key] ~= want and pcall(container.SetAuraGroupEnabled, container, key, want) then on[key] = want end
+        end
     end
+    for _, slot in ipairs(slots) do pcall(StyleStatus, slot) end
     -- One line, as long as both groups at their fullest.
     AuraKit.SetLineSize(container, (cfg.size + cfg.spacing) * cfg.max * 2 + 1)
-    self.statuses = container
+    -- Hidden while off: a hidden container hears no aura events.
+    container:SetShown(cfg.enabled and true or false)
     self:BindStatuses()
+    if cfg.enabled then pcall(container.UpdateAllAuras, container) end
     return true
 end
 
@@ -451,10 +491,21 @@ function Row:UpdateName()
     PaintName(self.name, class)
 end
 
+function Row:UpdateClassIcon()
+    local _, class = UnitClass(self.unit)
+    self.icon:SetShown(ns.db.classIcon and Icons.SetClass(self.icon, Safe(class)) or false)
+end
+
+-- A name come in (a newcomer's can take a moment): the class came with it.
+function Row:UpdateIdentity()
+    if not self.unit then return end
+    self:UpdateName()
+    self:UpdateClassIcon()
+end
+
 function Row:UpdateIcons()
-    local db, unit = ns.db, self.unit
-    local _, class = UnitClass(unit)
-    self.icon:SetShown(db.classIcon and Icons.SetClass(self.icon, Safe(class)) or false)
+    local unit = self.unit
+    self:UpdateClassIcon()
     self.leader:SetShown(Icons.SHOW.leader(self.leader, unit))
     -- The mark may be secret: written, never tested (nothing shows for "no mark").
     self.mark:SetShown(Icons.SHOW.raid(self.mark, unit, MARK_SIZE))
@@ -504,15 +555,27 @@ function Row:UpdateHealth(instant)
         self.hpText:Show()
         self.hpText:SetText(status)
         self.hpText:SetTextColor(0.7, 0.7, 0.7)
+        self.shieldsMax = nil -- shown again when they're back
         return
     end
     local value, max = UnitHealth(unit), UnitHealthMax(unit)
     gauge:SetValues(value, max, instant)
     local color = db.hpColor
     gauge:SetColor(color.r, color.g, color.b)
-    self:UpdateShields(instant, max)
+    -- Heals and shields have events of their own: on a health event only when the maximum they're measured against
+    -- changed (or can't be told), or they were hidden.
+    local plainMax = not issecret(max) and max or nil
+    if instant or not plainMax or self.shieldsMax ~= plainMax then
+        self.shieldsMax = plainMax
+        self:UpdateShields(instant, max)
+    elseif db.heals then
+        -- Incoming heals count only up to the health missing, so they're read again whenever that changes.
+        gauge:UpdateHeal(unit, instant)
+    end
     self.hpText:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
-    healthValues.value, healthValues.max, healthValues.percent = value, max, Unit.HealthPercent(unit)
+    -- The percent may be secret: set, never tested.
+    healthValues.value, healthValues.max, healthValues.percent = value, max, nil
+    if UsesPercent(db.hpText) then healthValues.percent = Unit.HealthPercent(unit) end
     UI.SetTemplateText(self.hpText, db.hpText, healthValues)
     healthValues.value, healthValues.max, healthValues.percent = nil, nil, nil
 end
@@ -550,7 +613,8 @@ function Row:UpdatePower(instant)
     local value, max = UnitPower(unit, powerType), UnitPowerMax(unit, powerType)
     self.mp:SetValues(value, max, instant)
     self.mp:SetColor(PowerColor(Safe(token), db))
-    powerValues.value, powerValues.max, powerValues.percent = value, max, Unit.PowerPercent(unit, powerType)
+    powerValues.value, powerValues.max, powerValues.percent = value, max, nil
+    if UsesPercent(db.mpText) then powerValues.percent = Unit.PowerPercent(unit, powerType) end
     UI.SetTemplateText(self.mpText, db.mpText, powerValues)
     powerValues.value, powerValues.max, powerValues.percent = nil, nil, nil
 end
@@ -563,6 +627,13 @@ function Row:UpdateRange()
         return
     end
     ns.FadeRange(content, self.unit)
+end
+
+-- In or out of range (or your phase): faded, and the statuses read again in case aura changes were missed while they
+-- were away.
+function Row:RangeChanged()
+    self:UpdateRange()
+    if self.statuses and self.statusUnit then pcall(self.statuses.UpdateAllAuras, self.statuses) end
 end
 
 -- Your target among them: a blue band (a secret answer counts as no).
@@ -580,14 +651,14 @@ end
 -- enmity they have (0 to 1) for the bar. tanking: a secret yes/no where the game hides the numbers, so only "A" can
 -- show, drawn by the game from it.
 function Row:SetEnmity(text, tanking, share)
-    local enmity, bar = self.enmity, self.enmityBar
+    local enmity, bar, holder = self.enmity, self.enmityBar, self.enmityFrame
     if tanking ~= nil then
         enmity:SetText("A")
-        if not pcall(enmity.SetAlphaFromBoolean, enmity, tanking, 1, 0) then enmity:SetAlpha(0) end
+        if not pcall(holder.SetAlphaFromBoolean, holder, tanking, 1, 0) then holder:SetAlpha(0) end
         bar:Hide()
         return
     end
-    enmity:SetAlpha(1)
+    holder:SetAlpha(1)
     enmity:SetText(text or "")
     if text and share then
         local color = ENMITY_COLORS[text] or ENMITY_COLORS.other

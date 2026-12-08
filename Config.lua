@@ -16,6 +16,10 @@ local function BuildLayout(page)
     local place = UI.Placer(page)
     place(UI.Checkbox(page, "Unlock to move (drag the first row; shows a preview)",
         function() return not db.locked end, function(value) db.locked = not value end), 28)
+    place(UI.Position(page, "Position", function() return ns.Party.anchor end, db, "point"), 26)
+    place(UI.Help(page, "Where the middle of the top row sits, from the middle of the screen (right and up are +). "
+        .. "Type a number and press Enter, or drag the first row while it's unlocked. Changes in combat wait for it "
+        .. "to end.", 400), 44)
     place(UI.Checkbox(page, "Show me in the list (turn off to see only the others)", db, "showMe"), 28)
     place(UI.Checkbox(page, "Even when I'm not in a group", db, "showSolo"), 28, 20)
     place(UI.Checkbox(page, "\"LIGHT PARTY\" / \"FULL PARTY\" over the list", db, "title"), 28)
@@ -86,7 +90,8 @@ local function BuildAlliance(page)
     local cfg = ns.db.alliance
     local place = UI.Placer(page)
     place(UI.Checkbox(page, "Show the rest of the raid as alliance lists", cfg, "enabled"), 28)
-    place(UI.Checkbox(page, "Hide Blizzard's raid frames", cfg, "hideBlizzard"), 34)
+    place(UI.Checkbox(page, "Hide Blizzard's raid frames", cfg, "hideBlizzard"), 28)
+    place(UI.Position(page, "Position", function() return ns.Alliance.container end, cfg, "point"), 34)
     place(UI.Dropdown(page, "Party list in a raid", RAID_PARTY, ns.db, "raidParty"), 34)
     place(UI.Stepper(page, "Scale", 0.5, 2, 0.05, cfg, "scale", "%.2f"), 26)
     place(UI.Stepper(page, "Groups side by side", 1, 8, 1, cfg, "columns"), 26)
@@ -98,8 +103,9 @@ local function BuildAlliance(page)
     place(UI.Help(page, "In a raid the party list is the full party (your group and the next, up to ten), and "
         .. "these show the other groups, a box each. With the light party, the list is your group alone and "
         .. "every group, yours too, has a box (battlegrounds keep the full party). "
-        .. "Unlock (Layout) to drag them; every box shows while unlocked. A group that was empty when a fight "
-        .. "started gets its box once it ends.", 400), 44)
+        .. "Position is the middle of all the boxes from the middle of the screen; or unlock (Layout) and drag them: "
+        .. "every box shows while unlocked. A group that was empty when a fight "
+        .. "started gets its box once it ends.", 400), 70)
 end
 
 function ns.ToggleConfig()
@@ -109,7 +115,7 @@ function ns.ToggleConfig()
             { "text", "Text", BuildText },
             { "statuses", "Status effects", BuildStatuses },
             { "alliance", "Alliance lists", BuildAlliance },
-        }, { scroll = true, fitTabs = true })
+        }, { scroll = true, fitTabs = true, news = "XIVParty" })
         return
     end
     ns.window:SetShown(not ns.window:IsShown())

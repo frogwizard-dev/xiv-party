@@ -172,6 +172,11 @@ function ns.FullGroups()
     return own, nil
 end
 
+-- A secure header's attribute written only when it differs: each write makes the header look at the whole raid again.
+function ns.SetAttribute(frame, key, value)
+    if frame:GetAttribute(key) ~= value then frame:SetAttribute(key, value) end
+end
+
 -- Hidden while the game shows them in their place.
 function ns.HideBlizzard()
     local db = ns.db
@@ -192,6 +197,7 @@ loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(_, event, addonName)
     if event == "ADDON_LOADED" and addonName == ADDON then
+        local fresh = XIVPartyDB == nil -- a new install: no "updated" line
         XIVPartyDB = XIVPartyDB or {}
         local db = XIVPartyDB
         -- The first test build's look (gold rims, roomy rows) saved on first load: settings left as they were then take
@@ -212,6 +218,7 @@ loader:SetScript("OnEvent", function(_, event, addonName)
         end
         FrogLib.Util.CopyDefaults(ns.defaults, XIVPartyDB)
         ns.db = XIVPartyDB
+        FrogLib.News.Add(ADDON, ns.news, XIVPartyDB, fresh, "/xivparty")
     elseif event == "PLAYER_LOGIN" or (event == "PLAYER_REGEN_ENABLED" and not ns.started) then
         -- Secure frames can't be made in combat (a reload mid-fight): then once it ends.
         if InCombatLockdown() then

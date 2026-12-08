@@ -2,7 +2,7 @@
 ## Title: XIVParty
 ## Category: Frog Wizard
 ## Notes: FFXIV's party list to go with XIVPlayer and XIVTarget: you and your party with job icons, HP and MP gauges, casts and status effects, and in a raid the other groups as alliance lists.
-## Version: 0.2.4
+## Version: 0.2.5
 ## X-Curse-Project-ID: 1818758
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: XIVPartyDB
@@ -10,6 +10,7 @@
 ## AddonCompartmentFunc: XIVParty_OnCompartmentClick
 
 Libs\FrogLib\FrogLib.xml
+News.lua
 Core.lua
 Row.lua
 Party.lua
