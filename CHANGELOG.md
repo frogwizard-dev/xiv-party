@@ -1,5 +1,9 @@
 # XIVParty
 
+## 0.2.6
+
+- **Buffs shown first, buffs never shown**: two lists on the Status effects page. Buffs in "Buffs shown first" go before everything else on each member, so your heals over time aren't pushed off the end when there's a lot going on. Buffs in "Buffs never shown" are left out on everyone. Add one by picking it from the buffs on you now, or type its Spell ID ("Show Spell IDs on buff and spell tooltips" puts the ID on its tooltip). Every rank counts, whoever cast it: picking your Rejuvenation covers another druid's too. Picked buffs show even with "Debuffs only". The game doesn't let addons pick out debuffs on your group, so the lists are for buffs. Asked for on CurseForge.
+
 ## 0.2.5
 
 - **Type where things go**: the Layout page has a Position row for the party list (the middle of its top row) and the Alliance lists page one for the boxes, x and y from the middle of the screen (right and up are +). Type a number and press Enter, or use - and + (shift-click for 10); the numbers follow along while you drag. A change made in a fight moves the list once it ends. Every number in the settings can be typed now as well as stepped with - and +: click it, type, press Enter (Escape puts it back).

@@ -71,8 +71,10 @@ ns.defaults = {
     -- Status effects to the right of each row: "all" (debuffs, then buffs), "mine" (debuffs, then your buffs on
     -- them), or "debuffs".
     -- timerSize: the time left and stack count's text (0: fitted to the icon); font: theirs, narrow so it fits.
+    -- first: buffs (spell IDs, any rank) shown before everything else; hide: buffs never shown.
     statuses = { enabled = true, mode = "all", size = 22, max = 8, spacing = 2, showTimer = true, timerSize = 0,
-        font = FONTS .. "SourceSans3.ttf" },
+        font = FONTS .. "SourceSans3.ttf", first = {}, hide = {} },
+    spellIDs = false, -- "Spell ID: 123" on aura and spell tooltips, for filling those lists
     -- The groups a raid has beyond the full party's two.
     alliance = {
         enabled = true,
@@ -237,6 +239,9 @@ SLASH_XIVPARTY1 = "/xivparty"
 SLASH_XIVPARTY2 = "/xivpt"
 SlashCmdList.XIVPARTY = function() ns.ToggleConfig() end
 function XIVParty_OnCompartmentClick() ns.ToggleConfig() end
+
+-- "Spell ID: 123" on tooltips while that setting is on (FrogLib's, one line with XIVPlayer loaded too).
+FrogLib.Util.SpellIDTooltips(function() return ns.db and ns.db.spellIDs end)
 
 -- Its entry in the game's Options > AddOns list (FrogLib's Options.lua).
 FrogLib.Options.Add("XIVParty", ns, {

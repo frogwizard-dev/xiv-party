@@ -2,6 +2,9 @@
 -- the What's new box and page. Don't edit this: edit CHANGELOG.md.
 local _, ns = ...
 ns.news = {
+    { "0.2.6", [=[
+- **Buffs shown first, buffs never shown**: two lists on the Status effects page. Buffs in "Buffs shown first" go before everything else on each member, so your heals over time aren't pushed off the end when there's a lot going on. Buffs in "Buffs never shown" are left out on everyone. Add one by picking it from the buffs on you now, or type its Spell ID ("Show Spell IDs on buff and spell tooltips" puts the ID on its tooltip). Every rank counts, whoever cast it: picking your Rejuvenation covers another druid's too. Picked buffs show even with "Debuffs only". The game doesn't let addons pick out debuffs on your group, so the lists are for buffs. Asked for on CurseForge.
+]=] },
     { "0.2.5", [=[
 - **Type where things go**: the Layout page has a Position row for the party list (the middle of its top row) and the Alliance lists page one for the boxes, x and y from the middle of the screen (right and up are +). Type a number and press Enter, or use - and + (shift-click for 10); the numbers follow along while you drag. A change made in a fight moves the list once it ends. Every number in the settings can be typed now as well as stepped with - and +: click it, type, press Enter (Escape puts it back).
 
@@ -13,8 +16,5 @@ ns.news = {
     { "0.2.4", [=[
 - **Show me in the list**: a new setting on the Layout page, under Unlock. Turn it off to see only the other members, for when you have a player frame of your own (XIV Player, say). The enmity numbers still count you. It covers a raid's party list too, where someone joining or moving into your groups mid-fight shows up once the fight ends. On to start with, as FFXIV always shows you.
 - "Show me on my own too" is now "Even when I'm not in a group", under it, since it only ever covered being on your own.
-]=] },
-    { "0.2.3", [=[
-- **Tidier code**: the summon and resurrect icons, the role sort and the raid preview read more plainly inside. Nothing changes in game.
 ]=] },
 }

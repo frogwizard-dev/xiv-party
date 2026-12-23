@@ -305,20 +305,49 @@ local function StyleStatus(slot)
     slot.duration:SetShown(cfg.showTimer)
 end
 
--- Each mode's groups: debuffs first, then your buffs or everyone's. The filter of each, in the order they're added.
-local GROUP_FILTER = { harm = "HARMFUL", mine = "HELPFUL|PLAYER", help = "HELPFUL" }
-local GROUP_ORDER = { "harm", "mine", "help" }
+-- Each mode's groups: debuffs, then your buffs or everyone's; the buffs picked to come first go before them all.
+-- The filter of each, and its place in the row.
+local GROUP_FILTER = { first = "HELPFUL", harm = "HARMFUL", mine = "HELPFUL|PLAYER", help = "HELPFUL" }
+local GROUP_ORDER = { "harm", "mine", "help", "first" } -- the order they're added (once, as they're first wanted)
+local GROUP_PLACE = { first = 1, harm = 2, mine = 3, help = 4 }
 local MODES = { debuffs = { harm = true }, mine = { harm = true, mine = true }, all = { harm = true, help = true } }
+
+-- The spell-ID filters the lists make, shared by every row and made again only when a list changes: the picked
+-- buffs alone in their group, and left out of the other buff groups with the hidden ones. Every rank of each
+-- (FrogLib's Ranks), so another druid's Rejuvenation counts as yours does. The game takes spell IDs only for
+-- buffs on group members, so debuffs keep no list.
+-- Each set is made again only when its own lists change: a new one makes every row's group read its auras again.
+local firstKey, buffKey, firstFilters, buffFilters
+local function ListFilters(cfg)
+    local Ranks = FrogLib.Ranks
+    local first, hide = table.concat(cfg.first, ","), table.concat(cfg.hide, ",")
+    if first ~= firstKey then
+        firstKey = first
+        firstFilters = #cfg.first > 0 and { includeSpellIDs = Ranks.Set(cfg.first) } or nil
+    end
+    local key = first .. "|" .. hide
+    if key ~= buffKey then
+        buffKey = key
+        local left = Ranks.Set(cfg.hide, Ranks.Set(cfg.first))
+        buffFilters = next(left) and { excludeSpellIDs = left } or nil
+    end
+    return key
+end
+
+local function GroupFilters(key)
+    if key == "first" then return firstFilters end
+    if key ~= "harm" then return buffFilters end
+end
 
 local function StatusSignature(db)
     local cfg = db.statuses
     return table.concat({ tostring(cfg.enabled), cfg.mode, cfg.max, cfg.size, cfg.spacing, tostring(cfg.showTimer),
-        Row.Width(db), db.rowHeight }, "|")
+        Row.Width(db), db.rowHeight, ListFilters(cfg) }, "|")
 end
 
 -- One container per row for the whole session: the engine never frees an aura group's buttons (ten at a time), so a
 -- new one for each settings change left the old one's behind. Groups are added the first time a mode wants them, then
--- switched on and off, resized and moved in place. false when it has to wait for the end of combat.
+-- switched on and off, resized, moved and given new filters in place. false when it has to wait for the end of combat.
 function Row:BuildStatuses(db)
     local signature = StatusSignature(db)
     if self.statusSignature == signature then
@@ -339,7 +368,7 @@ function Row:BuildStatuses(db)
         self.statusHolder = holder
         container:SetPoint("TOPLEFT", holder, "TOPLEFT")
         AuraKit.Flow(container, "TOPLEFT", "RIGHT", "DOWN")
-        self.statuses, self.statusOn, self.statusSlots = container, {}, {}
+        self.statuses, self.statusOn, self.statusSlots, self.statusGiven = container, {}, {}, {}
     end
     self.statusSignature = signature
     -- Centred in the row with the timers under the icons.
@@ -348,34 +377,42 @@ function Row:BuildStatuses(db)
     holder:ClearAllPoints()
     holder:SetPoint("TOPLEFT", self.content, "TOPLEFT", Row.Width(db) + 8,
         -math.max(0, math.floor((db.rowHeight - tall) / 2 + 0.5)))
-    local layout = { elementWidth = cfg.size, elementHeight = cfg.size, elementSpacing = cfg.spacing,
-        lineSpacing = cfg.spacing + (cfg.showTimer and 12 or 0) }
     local wanted = cfg.enabled and (MODES[cfg.mode] or MODES.mine) or {}
-    local slots, on = self.statusSlots, self.statusOn
+    local slots, on, given = self.statusSlots, self.statusOn, self.statusGiven
+    local shown = 0
     for _, key in ipairs(GROUP_ORDER) do
-        local want = wanted[key] or false
+        local want = (key == "first" and cfg.enabled and firstFilters ~= nil) or wanted[key] or false
+        local filters = GroupFilters(key)
+        local layout = { elementWidth = cfg.size, elementHeight = cfg.size, elementSpacing = cfg.spacing,
+            lineSpacing = cfg.spacing + (cfg.showTimer and 12 or 0), layoutIndex = GROUP_PLACE[key] }
+        if want then shown = shown + 1 end
         if on[key] == nil then
             local harmful = key == "harm"
             if want and pcall(container.AddAuraGroup, container, key, GROUP_FILTER[key], {
                 maxFrameCount = cfg.max, sortMethod = SORT, sortDirection = SORT_DIR, layout = layout,
+                candidateFilters = filters,
                 initializeFrame = function(button)
                     slots[#slots + 1] = AuraKit.InitButton(button, { border = harmful and DEBUFF_BORDER or nil,
                         style = StyleStatus })
                 end,
             }) then
-                on[key] = true
+                on[key], given[key] = true, filters
             end
         else
             if want then
                 pcall(container.SetAuraGroupMaxFrameCount, container, key, cfg.max)
                 pcall(container.SetAuraGroupLayout, container, key, layout)
+                -- Each new set makes the engine read every aura again: only on a change.
+                if given[key] ~= filters and pcall(container.SetAuraGroupCandidateFilters, container, key, filters) then
+                    given[key] = filters
+                end
             end
             if on[key] ~= want and pcall(container.SetAuraGroupEnabled, container, key, want) then on[key] = want end
         end
     end
     for _, slot in ipairs(slots) do pcall(StyleStatus, slot) end
-    -- One line, as long as both groups at their fullest.
-    AuraKit.SetLineSize(container, (cfg.size + cfg.spacing) * cfg.max * 2 + 1)
+    -- One line, as long as every shown group at its fullest.
+    AuraKit.SetLineSize(container, (cfg.size + cfg.spacing) * cfg.max * math.max(shown, 1) + 1)
     -- Hidden while off: a hidden container hears no aura events.
     container:SetShown(cfg.enabled and true or false)
     self:BindStatuses()

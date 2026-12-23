@@ -84,6 +84,24 @@ local function BuildStatuses(page)
     place(UI.Help(page, "The game picks and draws them, so they keep working in combat and dungeons, where "
         .. "addons can't read auras. Debuffs have their dispel type's colour. Changes made in combat apply once "
         .. "it ends.", 400), 44)
+
+    -- The two buff lists (FrogLib's spell list: type an ID or pick from the buffs on you now).
+    local function Say(text) ns.Print(text) end
+    local function Owner() return ns.window end
+    place(UI.Label(page, "Buffs shown first"), 18)
+    place(UI.Help(page, "Before everything else on each member, so your heals over time are never pushed off the "
+        .. "end. Every rank counts, and whoever cast it. Up to \"Most of each kind\" of them; they show even "
+        .. "with \"Debuffs only\".", 400), 44)
+    UI.SpellList(page, place, { list = function() return cfg.first end, kind = "buffs", owner = Owner,
+        height = 104, say = Say })
+    place(UI.Label(page, "Buffs never shown"), 18)
+    place(UI.Help(page, "Left out on everyone, every rank. The game doesn't let addons pick out debuffs on your "
+        .. "group, so this is for buffs only.", 400), 30)
+    UI.SpellList(page, place, { list = function() return cfg.hide end, kind = "buffs", owner = Owner, height = 104,
+        say = Say })
+    place(UI.Checkbox(page, "Show Spell IDs on buff and spell tooltips", ns.db, "spellIDs"), 28)
+    place(UI.Help(page, "Cast a buff on yourself and pick it, or hover it on anyone to read its Spell ID and "
+        .. "type that in.", 400), 30)
 end
 
 local function BuildAlliance(page)
